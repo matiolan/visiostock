@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {ContadorZonas,recorte,rectDesde,zonasValidas} from '../src/lib/conteo-vivo.ts';
+import {ContadorZonas,enOrdenDeLlegada,recorte,rectDesde,zonasValidas} from '../src/lib/conteo-vivo.ts';
 const W=1000,H=600,horizontal=[[0,0,.3,1],[.7,0,1,1]],vertical=[[0,0,1,.3],[0,.7,1,1]];
 const caja=(x,y,l=100)=>({x1:x-l/2,y1:y-l/2,x2:x+l/2,y2:y+l/2,confianza:.9});
 // Recorre los puntos a 3 cuadros por segundo; null = la caja no se detectó en ese cuadro.
@@ -22,6 +22,7 @@ test('una caja que aparece sin pasar por A no cuenta',()=>assert.deepEqual(pasar
 test('una detección débil continúa una caja seguida, pero no crea una nueva',()=>{
  const c=new ContadorZonas(),r=[];ir(100,900,80).forEach((x,i)=>r.push(...c.actualizar([{...caja(x,300),confianza:i?.32:.9}],i/3,horizontal,W,H)));assert.equal(r.length,1);
  const d=new ContadorZonas();ir(100,900,80).forEach((x,i)=>r.push(...d.actualizar([{...caja(x,300),confianza:.32}],i/3,horizontal,W,H)));assert.equal(r.length,1);});
+test('registra en el orden en que ocurrieron los cruces',()=>{const l=[{n:3,s:'salida'},{n:1,s:'entrada'},{n:2,s:'salida'}];assert.deepEqual(enOrdenDeLlegada(l).map(e=>e.n),[1,2,3]);assert.deepEqual(l.map(e=>e.n),[3,1,2]);});
 test('valida y ordena las zonas',()=>{
  assert.deepEqual(rectDesde({x:.8,y:1.2},{x:.2,y:.1}),[.2,.1,.8,1]);
  assert.equal(zonasValidas(horizontal),true);assert.equal(zonasValidas([[0,0,.01,1],[.7,0,1,1]]),false);assert.equal(zonasValidas(null),false);assert.equal(zonasValidas([[0,0,.3,2],[.7,0,1,1]]),false);});
