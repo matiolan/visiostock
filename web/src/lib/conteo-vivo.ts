@@ -21,6 +21,9 @@ export function recorte([a,b]:Zonas,ancho:number,alto:number,margen=.12){
  const x=Math.floor(Math.max(0,x1-mx)*ancho),y=Math.floor(Math.max(0,y1-my)*alto);
  return {x,y,ancho:Math.max(1,Math.ceil(Math.min(1,x2+mx)*ancho)-x),alto:Math.max(1,Math.ceil(Math.min(1,y2+my)*alto)-y)};
 }
+// Los movimientos se registran en el orden en que ocurrieron: una salida no puede ir antes de la
+// entrada que le dio stock.
+export const enOrdenDeLlegada=<T extends {n:number}>(l:T[])=>[...l].sort((a,b)=>a.n-b.n);
 export class ContadorZonas{
  private pistas:Pista[]=[];private siguiente=1;
  visibles:{id:number;caja:Caja}[]=[];

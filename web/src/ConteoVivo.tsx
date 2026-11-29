@@ -5,7 +5,7 @@ import { estadoVision, visionURL } from './lib/verificaciones';
 import { abrirCamara, cambiarCamara, listarCamaras } from './lib/camaras';
 import { camarasDelAlmacen, type Camara, type Zona } from './lib/dispositivos';
 import { registrarMovimiento } from './lib/movimientos-video';
-import { ContadorZonas, recorte, rectDesde, zonasValidas, type Caja, type Rect, type Zonas } from './lib/conteo-vivo';
+import { ContadorZonas, enOrdenDeLlegada, recorte, rectDesde, zonasValidas, type Caja, type Rect, type Zonas } from './lib/conteo-vivo';
 type Producto={id:string;almacen_id:string;empresa_id:string;sku:string;nombre:string;stock:number};
 type Almacen={id:string;nombre:string;empresa_id:string};
 type Evento={n:number;sentido:'entrada'|'salida';hora:string;imagen:string;danada:boolean;prueba:boolean;estado:'pendiente'|'guardando'|'registrado'|'error'};
@@ -25,8 +25,8 @@ async function detectar(imagen:Blob,clase:string):Promise<Caja[]|null>{
 // elegido para la sesión. Un video cargado sirve para probar y no cambia el stock.
 export default function ConteoVivo({productos,almacenes,empresas,alTerminar}:{productos:Producto[];almacenes:Almacen[];empresas:{id:string;nombre:string}[];alTerminar:()=>Promise<void>}){
  const [almacenId,setAlmacenId]=useState(''),[productoId,setProductoId]=useState(''),[camaraId,setCamaraId]=useState('');
- const [lugares,setLugares]=useState<{zonas:Zona[];camaras:Camara[]}>({zonas:[],camaras:[]}),[listo,setListo]=useState(false),[clase,setClase]=useState('');
- const [fuente,setFuente]=useState<'camara'|'video'|null>(null),[zonas,setZonas]=useState<Zonas>(INICIALES),[dibujo,setDibujo]=useState<0|1|null>(null),[borrador,setBorrador]=useState<Rect|null>(null);
+ const [lugares,setLugares]=useState<{zonas:Zona[];camaras:Camara[]}>({zonas:[],camaras:[]}),[listo,setListo]=useState<boolean|null>(null),[clase,setClase]=useState('');
+ const [fuente,setFuente]=useState<'camara'|'video'|null>(null),[origen,setOrigen]=useState(0),[zonas,setZonas]=useState<Zonas>(INICIALES),[dibujo,setDibujo]=useState<0|1|null>(null),[borrador,setBorrador]=useState<Rect|null>(null);
  const [contando,setContando]=useState(false),[cajas,setCajas]=useState<{id:number;caja:Caja}[]>([]),[tam,setTam]=useState({w:16,h:9}),[ritmo,setRitmo]=useState(0);
  const [eventos,setEventos]=useState<Evento[]>([]),[auto,setAuto]=useState(false),[busy,setBusy]=useState(false),[mensaje,setMensaje]=useState('');
  const video=useRef<HTMLVideoElement>(null),flujo=useRef<MediaStream|null>(null),url=useRef(''),activo=useRef(0),inicio=useRef<{x:number;y:number}|null>(null),contador=useRef(new ContadorZonas()),numero=useRef(0),enCurso=useRef(0);
@@ -40,10 +40,10 @@ export default function ConteoVivo({productos,almacenes,empresas,alTerminar}:{pr
  useEffect(()=>{void estadoVision().then(v=>{setListo(v.listo);setClase(v.clases[0]||'');}).catch(()=>setListo(false));void listarCamaras().then(setLugares).catch(()=>undefined);
   return()=>{activo.current++;flujo.current?.getTracks().forEach(t=>t.stop());if(url.current)URL.revokeObjectURL(url.current);};},[]);
  useEffect(()=>{const guardada=camara?.zonas_conteo;setZonas(zonasValidas(guardada)?guardada:leerLocal(clave(almacenId,camaraId))||INICIALES);},[almacenId,camaraId,camara]);
- useEffect(()=>{const v=video.current;if(!v||!fuente)return;if(fuente==='camara'){v.srcObject=flujo.current;void v.play().catch(()=>undefined);}else{v.srcObject=null;v.src=url.current;}},[fuente]);
+ useEffect(()=>{const v=video.current;if(!v||!fuente)return;if(fuente==='camara'){v.srcObject=flujo.current;void v.play().catch(()=>undefined);}else{v.srcObject=null;v.src=url.current;}},[fuente,origen]); // origen cambia con cada video cargado
  function cambiarLugar(a:string,c:string){if(a!==almacenId)setProductoId('');if(fuente==='camara')cerrar();else detener();setAlmacenId(a);setCamaraId(c);}
  async function abrir(){cerrar();setEventos(l=>l.filter(e=>!e.prueba));setMensaje('');const turno=activo.current;try{const s=await abrirCamara(camara);if(turno!==activo.current){s.getTracks().forEach(t=>t.stop());return;}flujo.current=s;setFuente('camara');}catch(e){setMensaje(e instanceof Error&&e.message.startsWith('La cámara')?e.message:'No se pudo abrir la cámara. Permite su uso o carga un video de prueba.');}}
- function cargar(f:File|null){if(!f)return;cerrar();setEventos([]);setMensaje('');url.current=URL.createObjectURL(f);setFuente('video');}
+ function cargar(f:File|null){if(!f)return;cerrar();setEventos([]);setMensaje('');url.current=URL.createObjectURL(f);setFuente('video');setOrigen(n=>n+1);}
  async function guardarZonas(z:Zonas){setZonas(z);contador.current.reiniciar();
   try{localStorage.setItem(clave(almacenId,camaraId),JSON.stringify(z));}catch{/* sin almacenamiento local */}
   if(!camara)return setMensaje('Zonas guardadas en este navegador. Elige una cámara registrada para guardarlas para toda la empresa.');
@@ -56,7 +56,7 @@ export default function ConteoVivo({productos,almacenes,empresas,alTerminar}:{pr
  async function registrar(ev:Evento,p:Producto,zonaId:string|null){if(ev.prueba)return false;setEventos(l=>l.map(x=>x.n===ev.n?{...x,estado:'guardando'}:x));
   try{await registrarMovimiento(p.id,ev.sentido,p.empresa_id,ev.imagen,zonaId);setEventos(l=>l.map(x=>x.n===ev.n?{...x,estado:'registrado'}:x));return true;}
   catch(e){setEventos(l=>l.map(x=>x.n===ev.n?{...x,estado:'error'}:x));setMensaje(e instanceof Error?e.message:'No se pudo registrar.');return false;}}
- async function registrarTodos(){if(!producto)return;setBusy(true);let ok=0;try{for(const ev of pendientes)if(await registrar(ev,producto,camara?.zona_id||null))ok++;if(ok===pendientes.length)setMensaje(`${ok} movimiento(s) registrados en ${producto.sku}.`);}finally{setBusy(false);await alTerminar();}}
+ async function registrarTodos(){if(!producto)return;setBusy(true);let ok=0;try{for(const ev of enOrdenDeLlegada(pendientes))if(await registrar(ev,producto,camara?.zona_id||null))ok++;if(ok===pendientes.length)setMensaje(`${ok} movimiento(s) registrados en ${producto.sku}.`);}finally{setBusy(false);await alTerminar();}}
  async function contar(){const v=video.current;if(!v||!v.videoWidth){setMensaje('La imagen aún no está lista.');return;}
   const turno=++activo.current,esVideo=fuente==='video',lienzo=document.createElement('canvas'),foto=document.createElement('canvas'),t0=performance.now();contador.current.reiniciar();setContando(true);setMensaje(esVideo?'Analizando el video de prueba…':'');
   if(esVideo){v.pause();if(v.duration-v.currentTime<PASO)v.currentTime=0;}
@@ -86,7 +86,7 @@ export default function ConteoVivo({productos,almacenes,empresas,alTerminar}:{pr
  const pinta=(r:Rect,color:string,texto:string)=><g key={texto}><rect x={r[0]*tam.w} y={r[1]*tam.h} width={(r[2]-r[0])*tam.w} height={(r[3]-r[1])*tam.h} fill={color} fillOpacity=".12" stroke={color} strokeWidth={tam.w/320}/><text x={r[0]*tam.w+tam.w/90} y={r[1]*tam.h+tam.w/34} fill={color} fontSize={tam.w/42} fontWeight="700">{texto}</text></g>;
  const color=(id:number,c:Caja)=>c.danada?'#ff5c5c':'#51f0ae';
  return <section className="live-count"><div className="vs-section-title"><h2>Conteo en vivo</h2><span>Entradas y salidas por zonas, sin escanear códigos</span></div>
- {!visionURL||!listo?<div className="vision-status"><Video size={20}/><p>El conteo en vivo necesita el servicio de visión con el modelo cargado.</p></div>:
+ {!visionURL||!listo?<div className="vision-status"><Video size={20}/><p>{visionURL&&listo===null?'Conectando con el servicio de visión…':'El conteo en vivo necesita el servicio de visión con el modelo cargado.'}</p></div>:
  <div className="verification-grid"><div className="verification-card"><p className="vs-eyebrow">Paso 1 · Cámara y zonas</p>
  <label>Almacén<select disabled={contando||busy||pendientes.length>0} value={almacenId} onChange={e=>cambiarLugar(e.target.value,'')}><option value="">Selecciona el almacén</option>{almacenes.map(a=><option key={a.id} value={a.id}>{empresas.length>1?`${empresas.find(e=>e.id===a.empresa_id)?.nombre||''} · `:''}{a.nombre}</option>)}</select></label>
  <label>Producto que pasa por esta cámara<select disabled={contando||busy||!almacenId||pendientes.length>0} value={productoId} onChange={e=>setProductoId(e.target.value)}><option value="">Selecciona el producto</option>{productos.filter(p=>p.almacen_id===almacenId).map(p=><option key={p.id} value={p.id}>{p.sku} · {p.nombre}</option>)}</select></label>

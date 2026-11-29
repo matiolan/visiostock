@@ -1,4 +1,5 @@
 import { supabaseBrowser } from './supabase';
+import { conReintentos } from './reintentos';
 export type Verificacion = {id:string;producto_id:string;stock_registrado:number;conteo:number;diferencia:number;metodo:'manual'|'asistido';camara_id?:string|null;modelo:string|null;clase:string|null;evidencia:string;nota:string;creado_en:string;revisado_en:string|null;revision:string};
 type Recuadro = {x1:number;y1:number;x2:number;y2:number;confianza:number};
 // danada/danadas/danos solo llegan si el modelo instalado detecta daños (rasgón, abolladura, hueco, humedad).
@@ -7,7 +8,8 @@ export const visionURL = (import.meta.env.VITE_VISION_URL || '').replace(/\/$/,'
 async function respuesta(r: Response) { const body=await r.json(); if(!r.ok) throw new Error(typeof body.detail==='string'?body.detail:'El servicio de visión no pudo procesar la solicitud.'); return body; }
 export async function estadoVision():Promise<{listo:boolean;clases:string[];mensaje:string}> {
  if(!visionURL)return {listo:false,clases:[],mensaje:'El conteo automático aún no está conectado. Puedes registrar una revisión manual con foto.'};
- return respuesta(await fetch(visionURL+'/estado',{signal:AbortSignal.timeout(10000)}));
+ // 3 intentos: 10 s, 20 s y 30 s, con 2 s y 5 s de espera entre ellos.
+ return conReintentos(async i=>respuesta(await fetch(visionURL+'/estado',{signal:AbortSignal.timeout(10000*(i+1)),cache:'no-store'})));
 }
 export async function analizarImagen(file:File,producto:string,clase:string):Promise<Analisis>{
  const {data:{session}}=await supabaseBrowser().auth.getSession();if(!session)throw new Error('Inicia sesión nuevamente.');
