@@ -26,7 +26,7 @@ async function detectar(imagen:Blob,clase:string):Promise<Caja[]|null>{
 export default function ConteoVivo({productos,almacenes,empresas,alTerminar}:{productos:Producto[];almacenes:Almacen[];empresas:{id:string;nombre:string}[];alTerminar:()=>Promise<void>}){
  const [almacenId,setAlmacenId]=useState(''),[productoId,setProductoId]=useState(''),[camaraId,setCamaraId]=useState('');
  const [lugares,setLugares]=useState<{zonas:Zona[];camaras:Camara[]}>({zonas:[],camaras:[]}),[listo,setListo]=useState(false),[clase,setClase]=useState('');
- const [fuente,setFuente]=useState<'camara'|'video'|null>(null),[zonas,setZonas]=useState<Zonas>(INICIALES),[dibujo,setDibujo]=useState<0|1|null>(null),[borrador,setBorrador]=useState<Rect|null>(null);
+ const [fuente,setFuente]=useState<'camara'|'video'|null>(null),[origen,setOrigen]=useState(0),[zonas,setZonas]=useState<Zonas>(INICIALES),[dibujo,setDibujo]=useState<0|1|null>(null),[borrador,setBorrador]=useState<Rect|null>(null);
  const [contando,setContando]=useState(false),[cajas,setCajas]=useState<{id:number;caja:Caja}[]>([]),[tam,setTam]=useState({w:16,h:9}),[ritmo,setRitmo]=useState(0);
  const [eventos,setEventos]=useState<Evento[]>([]),[auto,setAuto]=useState(false),[busy,setBusy]=useState(false),[mensaje,setMensaje]=useState('');
  const video=useRef<HTMLVideoElement>(null),flujo=useRef<MediaStream|null>(null),url=useRef(''),activo=useRef(0),inicio=useRef<{x:number;y:number}|null>(null),contador=useRef(new ContadorZonas()),numero=useRef(0),enCurso=useRef(0);
@@ -40,10 +40,10 @@ export default function ConteoVivo({productos,almacenes,empresas,alTerminar}:{pr
  useEffect(()=>{void estadoVision().then(v=>{setListo(v.listo);setClase(v.clases[0]||'');}).catch(()=>setListo(false));void listarCamaras().then(setLugares).catch(()=>undefined);
   return()=>{activo.current++;flujo.current?.getTracks().forEach(t=>t.stop());if(url.current)URL.revokeObjectURL(url.current);};},[]);
  useEffect(()=>{const guardada=camara?.zonas_conteo;setZonas(zonasValidas(guardada)?guardada:leerLocal(clave(almacenId,camaraId))||INICIALES);},[almacenId,camaraId,camara]);
- useEffect(()=>{const v=video.current;if(!v||!fuente)return;if(fuente==='camara'){v.srcObject=flujo.current;void v.play().catch(()=>undefined);}else{v.srcObject=null;v.src=url.current;}},[fuente]);
+ useEffect(()=>{const v=video.current;if(!v||!fuente)return;if(fuente==='camara'){v.srcObject=flujo.current;void v.play().catch(()=>undefined);}else{v.srcObject=null;v.src=url.current;}},[fuente,origen]); // origen cambia con cada video cargado
  function cambiarLugar(a:string,c:string){if(a!==almacenId)setProductoId('');if(fuente==='camara')cerrar();else detener();setAlmacenId(a);setCamaraId(c);}
  async function abrir(){cerrar();setEventos(l=>l.filter(e=>!e.prueba));setMensaje('');const turno=activo.current;try{const s=await abrirCamara(camara);if(turno!==activo.current){s.getTracks().forEach(t=>t.stop());return;}flujo.current=s;setFuente('camara');}catch(e){setMensaje(e instanceof Error&&e.message.startsWith('La cámara')?e.message:'No se pudo abrir la cámara. Permite su uso o carga un video de prueba.');}}
- function cargar(f:File|null){if(!f)return;cerrar();setEventos([]);setMensaje('');url.current=URL.createObjectURL(f);setFuente('video');}
+ function cargar(f:File|null){if(!f)return;cerrar();setEventos([]);setMensaje('');url.current=URL.createObjectURL(f);setFuente('video');setOrigen(n=>n+1);}
  async function guardarZonas(z:Zonas){setZonas(z);contador.current.reiniciar();
   try{localStorage.setItem(clave(almacenId,camaraId),JSON.stringify(z));}catch{/* sin almacenamiento local */}
   if(!camara)return setMensaje('Zonas guardadas en este navegador. Elige una cámara registrada para guardarlas para toda la empresa.');
