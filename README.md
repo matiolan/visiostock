@@ -2,7 +2,7 @@
 
 Gestión de inventario y verificación visual por empresa: una cámara con visión artificial cuenta las cajas que entran y salen de cada zona del almacén, guarda la foto de cada movimiento y el panel compara el stock del sistema con lo detectado.
 
-**Web publicada: https://visiostock.vercel.app** (despliegue de `main`). La publicación manual anterior sigue en https://visiostock-mia.vercel.app.
+**Web publicada: https://visiostock.vercel.app** (despliegue de `main`).
 
 - `web/`: React, TypeScript y Vite. Portada pública con simulación y panel privado: inventario con importación CSV, movimientos (manuales, por video y conteo en vivo por zonas), verificaciones con foto, alertas, horario laboral, cámaras y zonas, manipulación incorrecta, reportes y seguridad (doble factor). Acceso con Google.
 - `supabase/`: esquema y migraciones numeradas, con acceso por empresa (RLS), evidencia privada y pruebas SQL con datos ficticios.
